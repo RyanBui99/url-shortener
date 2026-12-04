@@ -57,6 +57,15 @@ public sealed class LinkService(
             .Select(link => link.Url)
             .SingleOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<LinkResponse>> ListAsync(CancellationToken cancellationToken)
+    {
+        var storedLinks = await dbContext.Links
+            .OrderByDescending(link => link.CreatedAt)
+            .ThenByDescending(link => link.Id)
+            .ToListAsync(cancellationToken);
+        return storedLinks.Select(ToLinkResponse).ToList();
+    }
+
     private string? FindUrlError(string trimmedUrl)
     {
         if (trimmedUrl.Length == 0)

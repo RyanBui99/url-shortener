@@ -10,9 +10,15 @@ public static class LinkEndpoints
     public static IEndpointRouteBuilder MapLinkEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/api/links", CreateLinkAsync);
+        endpoints.MapGet("/api/links", ListLinksAsync);
         endpoints.MapGet("/{code}", FollowLinkAsync);
         return endpoints;
     }
+
+    private static async Task<Ok<IReadOnlyList<LinkResponse>>> ListLinksAsync(
+        LinkService linkService,
+        CancellationToken cancellationToken) =>
+        TypedResults.Ok(await linkService.ListAsync(cancellationToken));
 
     private static async Task<Results<RedirectHttpResult, ContentHttpResult>> FollowLinkAsync(
         string code,
