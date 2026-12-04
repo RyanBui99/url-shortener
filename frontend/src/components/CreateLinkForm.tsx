@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type SubmitEvent } from 'react'
 import type { LinkResponse } from '../api/linksClient'
 import { useCreateLink } from '../hooks/useCreateLink'
 
 const urlInputId = 'long-url'
 const urlErrorId = 'long-url-error'
+const customCodeInputId = 'custom-code'
+const customCodeErrorId = 'custom-code-error'
 
 type CreateLinkFormProps = {
   onLinkCreated: (createdLink: LinkResponse) => void
@@ -11,18 +13,22 @@ type CreateLinkFormProps = {
 
 export function CreateLinkForm({ onLinkCreated }: CreateLinkFormProps) {
   const [longUrl, setLongUrl] = useState('')
+  const [customCode, setCustomCode] = useState('')
   const { createLinkState, submitLink } = useCreateLink((createdLink) => {
-    // The input stays editable during a create, so keep anything typed since the submit.
+    // The inputs stay editable during a create, so keep anything typed since the submit.
     setLongUrl((currentUrl) => (currentUrl.trim() === createdLink.url ? '' : currentUrl))
+    setCustomCode((currentCode) => (currentCode.trim() === createdLink.code ? '' : currentCode))
     onLinkCreated(createdLink)
   })
 
   const isSubmitting = createLinkState.status === 'submitting'
-  const urlError = createLinkState.status === 'invalid' ? createLinkState.fieldErrors.url : undefined
+  const fieldErrors = createLinkState.status === 'invalid' ? createLinkState.fieldErrors : {}
+  const urlError = fieldErrors.url
+  const customCodeError = fieldErrors.customCode
 
-  function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
+  function handleSubmit(submitEvent: SubmitEvent<HTMLFormElement>) {
     submitEvent.preventDefault()
-    void submitLink(longUrl)
+    void submitLink({ url: longUrl, customCode })
   }
 
   return (
@@ -52,6 +58,31 @@ export function CreateLinkForm({ onLinkCreated }: CreateLinkFormProps) {
       {urlError !== undefined && (
         <p className="field-error" id={urlErrorId}>
           {urlError}
+        </p>
+      )}
+
+      <label className="field-label custom-code-label" htmlFor={customCodeInputId}>
+        Custom code <span className="optional-marker">(optional)</span>
+      </label>
+      <div className="joined-field" data-invalid={customCodeError !== undefined || undefined}>
+        <input
+          id={customCodeInputId}
+          name="customCode"
+          type="text"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          placeholder="my-link"
+          value={customCode}
+          onChange={(changeEvent) => setCustomCode(changeEvent.target.value)}
+          aria-invalid={customCodeError !== undefined || undefined}
+          aria-describedby={customCodeError !== undefined ? customCodeErrorId : undefined}
+        />
+      </div>
+
+      {customCodeError !== undefined && (
+        <p className="field-error" id={customCodeErrorId}>
+          {customCodeError}
         </p>
       )}
 

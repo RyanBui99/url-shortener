@@ -160,6 +160,15 @@ body {
   cursor: progress;
 }
 
+.custom-code-label {
+  margin-top: 20px;
+}
+
+.optional-marker {
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .field-error,
 .form-error {
   margin: 8px 0 0;

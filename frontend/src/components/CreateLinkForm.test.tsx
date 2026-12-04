@@ -42,7 +42,7 @@ test('AC-S1-6: shows the short URL after a successful create', async () => {
   const [requestPath, requestInit] = fetchMock.mock.calls[0]
   expect(requestPath).toBe('/api/links')
   expect(requestInit?.method).toBe('POST')
-  expect(requestInit?.body).toBe(JSON.stringify({ url: 'https://example.com/a/long/path' }))
+  expect(requestInit?.body).toBe(JSON.stringify({ url: 'https://example.com/a/long/path', customCode: '' }))
   expect(onLinkCreatedMock).toHaveBeenCalledExactlyOnceWith(createdLinkBody)
   expect(screen.getByLabelText('Long URL')).toHaveProperty('value', '')
 })
@@ -103,4 +103,54 @@ test.each([
   expect(formMessages).toHaveLength(1)
   expect(screen.getByLabelText('Long URL')).toHaveProperty('value', 'https://example.com/kept-value')
   expect(screen.getByRole('button', { name: /shorten/i })).toHaveProperty('disabled', false)
+})
+
+function problemResponse(status: number, fieldErrors: Record<string, string[]>): Response {
+  return jsonResponse({ status, title: 'One or more validation errors occurred.', errors: fieldErrors }, status, 'application/problem+json')
+}
+
+test('AC-S4-6: sends the optional custom code and clears it after the create', async () => {
+  fetchMock.mockResolvedValue(jsonResponse({ ...createdLinkBody, code: 'My-Link', shortUrl: 'http://localhost:5185/My-Link' }, 201))
+  render(<CreateLinkForm onLinkCreated={onLinkCreatedMock} />)
+
+  fireEvent.change(screen.getByLabelText(/custom code/i), { target: { value: 'My-Link' } })
+  submitUrl('https://example.com/a/long/path')
+
+  await screen.findByRole('link', { name: 'http://localhost:5185/My-Link' })
+  const [, requestInit] = fetchMock.mock.calls[0]
+  expect(requestInit?.body).toBe(JSON.stringify({ url: 'https://example.com/a/long/path', customCode: 'My-Link' }))
+  expect(screen.getByLabelText(/custom code/i)).toHaveProperty('value', '')
+})
+
+test('AC-S4-6: shows a 409 server error on customCode under the custom code input and keeps both values', async () => {
+  const customCodeErrorMessage = 'This code is already taken. Choose another code.'
+  fetchMock.mockResolvedValue(problemResponse(409, { customCode: [customCodeErrorMessage] }))
+  render(<CreateLinkForm onLinkCreated={onLinkCreatedMock} />)
+
+  fireEvent.change(screen.getByLabelText(/custom code/i), { target: { value: 'taken-code' } })
+  submitUrl('https://example.com/a/long/path')
+
+  const customCodeError = await screen.findByText(customCodeErrorMessage)
+  const customCodeInput = screen.getByLabelText(/custom code/i)
+  expect(customCodeInput.getAttribute('aria-invalid')).toBe('true')
+  expect(customCodeInput.getAttribute('aria-describedby')).toBe(customCodeError.id)
+  expect(customCodeInput).toHaveProperty('value', 'taken-code')
+  expect(screen.getByLabelText('Long URL').getAttribute('aria-invalid')).toBeNull()
+  expect(screen.getByLabelText('Long URL')).toHaveProperty('value', 'https://example.com/a/long/path')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('AC-S4-6: shows errors on url and customCode from one 400 under their own inputs', async () => {
+  const urlErrorMessage = 'Enter a full URL that starts with http:// or https://.'
+  const customCodeErrorMessage = 'Use 3 to 32 characters: letters a to z or A to Z, digits, hyphens (-) or underscores (_).'
+  fetchMock.mockResolvedValue(problemResponse(400, { url: [urlErrorMessage], customCode: [customCodeErrorMessage] }))
+  render(<CreateLinkForm onLinkCreated={onLinkCreatedMock} />)
+
+  fireEvent.change(screen.getByLabelText(/custom code/i), { target: { value: 'a/b' } })
+  submitUrl('not a url')
+
+  const customCodeError = await screen.findByText(customCodeErrorMessage)
+  const urlError = screen.getByText(urlErrorMessage)
+  expect(screen.getByLabelText(/custom code/i).getAttribute('aria-describedby')).toBe(customCodeError.id)
+  expect(screen.getByLabelText('Long URL').getAttribute('aria-describedby')).toBe(urlError.id)
 })

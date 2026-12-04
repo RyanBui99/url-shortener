@@ -15,7 +15,15 @@ export type LinkResponse = z.infer<typeof linkResponseSchema>
 
 const linkListSchema = z.array(linkResponseSchema)
 
-export type CreateLinkField = 'url'
+/** The `POST /api/links` body. A blank `customCode` makes the server generate a code. */
+const createLinkRequestSchema = z.object({
+  url: z.string(),
+  customCode: z.string(),
+})
+
+export type CreateLinkRequest = z.infer<typeof createLinkRequestSchema>
+
+export type CreateLinkField = keyof CreateLinkRequest
 
 export type CreateLinkResult =
   | { status: 'created'; link: LinkResponse }
@@ -34,13 +42,13 @@ async function readJsonBody(response: Response): Promise<unknown> {
 }
 
 /** Creates a link. A network error, a 5xx or an unexpected body all become `failed`. */
-export async function createLink(longUrl: string): Promise<CreateLinkResult> {
+export async function createLink(createLinkRequest: CreateLinkRequest): Promise<CreateLinkResult> {
   let response: Response
   try {
     response = await fetch(linksPath, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: longUrl }),
+      body: JSON.stringify(createLinkRequest),
     })
   } catch (networkError) {
     console.error('Create link request failed', networkError)
@@ -54,9 +62,18 @@ export async function createLink(longUrl: string): Promise<CreateLinkResult> {
     return { status: 'created', link: parsedLink.data }
   }
 
-  const urlError = parseProblemDetails(responseBody)?.errors?.url?.[0]
-  if (response.status === 400 && urlError !== undefined) {
-    return { status: 'invalid', fieldErrors: { url: urlError } }
+  // 400 is a field that breaks a rule. 409 is a custom code that is already taken.
+  const serverFieldErrors = parseProblemDetails(responseBody)?.errors
+  const urlError = serverFieldErrors?.url?.[0]
+  const customCodeError = serverFieldErrors?.customCode?.[0]
+  if ((response.status === 400 || response.status === 409) && (urlError !== undefined || customCodeError !== undefined)) {
+    return {
+      status: 'invalid',
+      fieldErrors: {
+        ...(urlError !== undefined && { url: urlError }),
+        ...(customCodeError !== undefined && { customCode: customCodeError }),
+      },
+    }
   }
 
   console.error('Create link returned an unexpected response', response.status, responseBody)
