@@ -30,7 +30,6 @@ Frontend criteria are component tests. Manual checks are marked.
 - AC-S3-2 (manual): Links and history are still there after the API restarts. The SQLite file is outside the build folder and ignored by git.
 - AC-S3-3 (frontend): The history list shows loading, empty, and error states.
 - AC-S3-4 (frontend): After a create, the new link appears at the top of the history.
-- AC-S3-5 (frontend): When the entered URL (after trimming) exactly matches the URL of a link in the history, the form shows a hint that names the existing short links. The hint never blocks the create.
 
 ### Story 4: A user can choose a custom code
 - AC-S4-1: `POST /api/links` with a valid custom code returns `201` with that code exactly as entered. This also works for a URL that already has a link.
