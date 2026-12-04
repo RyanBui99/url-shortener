@@ -42,11 +42,18 @@ public static class LinkEndpoints
         LinkService linkService,
         CancellationToken cancellationToken)
     {
-        var outcome = await linkService.CreateAsync(request.Url, cancellationToken);
+        var outcome = await linkService.CreateAsync(request.Url, request.CustomCode, cancellationToken);
         return outcome switch
         {
             CreateLinkOutcome.Created created => TypedResults.Created(created.Link.ShortUrl, created.Link),
             CreateLinkOutcome.Invalid invalid => TypedResults.ValidationProblem(invalid.FieldErrors),
+            // TypedResults.ValidationProblem always sends 400, so the 409 builds its validation body directly.
+            CreateLinkOutcome.CustomCodeTaken taken => TypedResults.Problem(
+                new HttpValidationProblemDetails(taken.FieldErrors)
+                {
+                    Title = "The custom code is already taken.",
+                    Status = StatusCodes.Status409Conflict,
+                }),
             CreateLinkOutcome.CodesExhausted => TypedResults.Problem(
                 title: "Could not create a short code.",
                 detail: "Every generated code was already in use. Try again.",

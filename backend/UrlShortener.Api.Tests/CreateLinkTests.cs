@@ -115,6 +115,183 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         }
     }
 
+    [Fact]
+    public async Task ValidCustomCode_Returns201WithCodeExactlyAsEntered()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = "https://example.com/custom", customCode = "My_Custom-Code1" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var createdLink = await response.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        Assert.Equal("My_Custom-Code1", createdLink?.Code);
+        Assert.Equal($"{LinksApiFactory.PublicBaseUrl}/My_Custom-Code1", createdLink?.ShortUrl);
+        Assert.Equal(new Uri($"{LinksApiFactory.PublicBaseUrl}/My_Custom-Code1"), response.Headers.Location);
+    }
+
+    [Fact]
+    public async Task CustomCodeForUrlThatAlreadyHasLink_Returns201AndKeepsBothLinks()
+    {
+        const string repeatedUrl = "https://example.com/already-shortened";
+        var client = factory.CreateClient();
+
+        var generatedResponse = await client.PostAsJsonAsync(CreateLinkPath, new { url = repeatedUrl });
+        var customResponse = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = repeatedUrl, customCode = "second-link" });
+
+        Assert.Equal(HttpStatusCode.Created, generatedResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, customResponse.StatusCode);
+        var generatedLink = await generatedResponse.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        using var scope = factory.Services.CreateScope();
+        var storedCodes = await scope.ServiceProvider.GetRequiredService<LinksDbContext>().Links
+            .Where(link => link.Url == repeatedUrl)
+            .Select(link => link.Code)
+            .ToListAsync();
+        Assert.Equal(new[] { generatedLink!.Code, "second-link" }.Order(), storedCodes.Order());
+    }
+
+    [Fact]
+    public async Task CustomCodeWithSurroundingSpaces_IsStoredTrimmed()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = "https://example.com/trimmed-code", customCode = "  trimmed-code \t" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var createdLink = await response.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        Assert.Equal("trimmed-code", createdLink?.Code);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task BlankCustomCode_Returns201WithGeneratedCode(string? blankCustomCode)
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = "https://example.com/blank-code", customCode = blankCustomCode });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var createdLink = await response.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        Assert.Matches(GeneratedCodePattern(), createdLink?.Code);
+    }
+
+    [Fact]
+    public async Task TakenCustomCode_Returns409WithErrorOnCustomCodeAndKeepsFirstLink()
+    {
+        var client = factory.CreateClient();
+
+        var firstResponse = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = "https://example.com/first-owner", customCode = "taken-code" });
+        var secondResponse = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = "https://example.com/second-owner", customCode = "taken-code" });
+
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        var problemDetails = await AssertProblemDetailsAsync(secondResponse, HttpStatusCode.Conflict);
+        Assert.NotEmpty(problemDetails.GetProperty("errors").GetProperty("customCode").EnumerateArray());
+        using var scope = factory.Services.CreateScope();
+        var storedUrls = await scope.ServiceProvider.GetRequiredService<LinksDbContext>().Links
+            .Where(link => link.Code == "taken-code")
+            .Select(link => link.Url)
+            .ToListAsync();
+        Assert.Equal(["https://example.com/first-owner"], storedUrls);
+    }
+
+    [Fact]
+    public async Task ConcurrentRequestsForSameCustomCode_CreateExactlyOneLink()
+    {
+        const int concurrentRequestCount = 10;
+        var client = factory.CreateClient();
+
+        var responses = await Task.WhenAll(Enumerable.Range(1, concurrentRequestCount).Select(requestNumber =>
+            client.PostAsJsonAsync(
+                CreateLinkPath,
+                new { url = $"https://example.com/racer-{requestNumber}", customCode = "raced-code" })));
+
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
+        var rejectedResponses = responses.Where(response => response.StatusCode != HttpStatusCode.Created).ToList();
+        Assert.Equal(concurrentRequestCount - 1, rejectedResponses.Count);
+        foreach (var rejectedResponse in rejectedResponses)
+        {
+            var problemDetails = await AssertProblemDetailsAsync(rejectedResponse, HttpStatusCode.Conflict);
+            Assert.NotEmpty(problemDetails.GetProperty("errors").GetProperty("customCode").EnumerateArray());
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var storedLinkCount = await scope.ServiceProvider.GetRequiredService<LinksDbContext>().Links
+            .CountAsync(link => link.Code == "raced-code");
+        Assert.Equal(1, storedLinkCount);
+    }
+
+    public static TheoryData<string> InvalidCustomCodes => new()
+    {
+        "ab",
+        new string('a', 33),
+        "has space",
+        "a/b",
+        "dot.code",
+        "index.html",
+        "ümlaut",
+        "api",
+        "API",
+        "assets",
+        "aSSets",
+        " api ",
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidCustomCodes))]
+    public async Task InvalidOrReservedCustomCode_Returns400WithErrorOnCustomCode(string invalidCustomCode)
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = "https://example.com/invalid-code", customCode = invalidCustomCode });
+
+        var problemDetails = await AssertProblemDetailsAsync(response, HttpStatusCode.BadRequest);
+        Assert.NotEmpty(problemDetails.GetProperty("errors").GetProperty("customCode").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("abcdefghijklmnopqrstuvwxyz_-0123")]
+    [InlineData("api-docs")]
+    [InlineData("my-assets")]
+    public async Task CustomCodeAtPatternEdgeOrContainingReservedWord_Returns201(string validCustomCode)
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = "https://example.com/edge-code", customCode = validCustomCode });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task InvalidUrlAndInvalidCustomCode_Returns400WithBothErrors()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(CreateLinkPath, new { url = "not a url", customCode = "a/b" });
+
+        var problemDetails = await AssertProblemDetailsAsync(response, HttpStatusCode.BadRequest);
+        var fieldErrors = problemDetails.GetProperty("errors");
+        Assert.NotEmpty(fieldErrors.GetProperty("url").EnumerateArray());
+        Assert.NotEmpty(fieldErrors.GetProperty("customCode").EnumerateArray());
+    }
+
     private const int MaxUrlLength = 2048;
 
     public static TheoryData<string?> InvalidUrls => new()
@@ -148,6 +325,9 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
     [InlineData("http://localhost.:5185/trailing-dot")]
     [InlineData("http://127.0.0.1:5185/ipv4-loopback")]
     [InlineData("http://[::1]:5185/ipv6-loopback")]
+    [InlineData("http://0.0.0.0:5185/ipv4-unspecified")]
+    [InlineData("http://0:5185/ipv4-unspecified-short-form")]
+    [InlineData("http://[::]:5185/ipv6-unspecified")]
     public async Task LoopbackAliasWhenPublicBaseUrlIsLoopback_Returns400WithErrorOnUrl(string loopbackAliasUrl)
     {
         var client = factory

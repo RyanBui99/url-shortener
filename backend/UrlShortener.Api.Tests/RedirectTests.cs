@@ -60,6 +60,27 @@ public sealed class RedirectTests(LinksApiFactory factory) : IClassFixture<Links
         await AssertNotFoundPageAsync(response, upperCaseCode);
     }
 
+    [Fact]
+    public async Task CustomCodesThatDifferOnlyInCase_AreTwoLinksThatEachRedirectToTheirOwnUrl()
+    {
+        var client = CreateNonRedirectingClient();
+        var upperCaseCodeResponse = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = "https://example.com/upper", customCode = "My-Link" });
+        var lowerCaseCodeResponse = await client.PostAsJsonAsync(
+            CreateLinkPath,
+            new { url = "https://example.com/lower", customCode = "my-link" });
+
+        Assert.Equal(HttpStatusCode.Created, upperCaseCodeResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, lowerCaseCodeResponse.StatusCode);
+        var upperCaseRedirect = await client.GetAsync("/My-Link");
+        var lowerCaseRedirect = await client.GetAsync("/my-link");
+        Assert.Equal(HttpStatusCode.Found, upperCaseRedirect.StatusCode);
+        Assert.Equal("https://example.com/upper", upperCaseRedirect.Headers.GetValues("Location").Single());
+        Assert.Equal(HttpStatusCode.Found, lowerCaseRedirect.StatusCode);
+        Assert.Equal("https://example.com/lower", lowerCaseRedirect.Headers.GetValues("Location").Single());
+    }
+
     private static async Task AssertNotFoundPageAsync(HttpResponseMessage response, string requestedCode)
     {
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

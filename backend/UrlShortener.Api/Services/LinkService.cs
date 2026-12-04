@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -5,7 +7,7 @@ using UrlShortener.Api.Data;
 
 namespace UrlShortener.Api.Services;
 
-public sealed class LinkService(
+public sealed partial class LinkService(
     LinksDbContext dbContext,
     IShortCodeGenerator shortCodeGenerator,
     IOptions<ShortLinkOptions> linkOptions)
@@ -13,29 +15,64 @@ public sealed class LinkService(
     // With 36^8 codes, five collisions in a row means something is wrong, not bad luck.
     private const int MaxGeneratedCodeAttempts = 5;
     private const string UrlFieldName = "url";
+    private const string CustomCodeFieldName = "customCode";
     private const int SqliteConstraintErrorCode = 19;
     private const int SqliteUniqueConstraintExtendedErrorCode = 2067;
 
+    // The first path segments the app serves itself. ASP.NET Core routes ignore case, so any case is reserved.
+    private static readonly string[] ReservedCodes = ["api", "assets"];
+
+    [GeneratedRegex("^[A-Za-z0-9_-]{3,32}$")]
+    private static partial Regex GetCustomCodePattern();
+
     private readonly Uri publicBaseUrl = linkOptions.Value.PublicBaseUrl!;
 
-    public async Task<CreateLinkOutcome> CreateAsync(string? requestedUrl, CancellationToken cancellationToken)
+    public async Task<CreateLinkOutcome> CreateAsync(
+        string? requestedUrl,
+        string? requestedCustomCode,
+        CancellationToken cancellationToken)
     {
         var trimmedUrl = requestedUrl?.Trim() ?? "";
-        var urlError = FindUrlError(trimmedUrl);
-        if (urlError is not null)
+        var trimmedCustomCode = requestedCustomCode?.Trim() ?? "";
+        var hasCustomCode = trimmedCustomCode.Length > 0;
+        var fieldErrors = new Dictionary<string, string[]>();
+        if (FindUrlError(trimmedUrl) is { } urlError)
         {
-            return new CreateLinkOutcome.Invalid(new Dictionary<string, string[]> { [UrlFieldName] = [urlError] });
+            fieldErrors[UrlFieldName] = [urlError];
+        }
+
+        if (hasCustomCode && FindCustomCodeError(trimmedCustomCode) is { } customCodeError)
+        {
+            fieldErrors[CustomCodeFieldName] = [customCodeError];
+        }
+
+        if (fieldErrors.Count > 0)
+        {
+            return new CreateLinkOutcome.Invalid(fieldErrors);
+        }
+
+        if (hasCustomCode)
+        {
+            var customLink = BuildLink(trimmedCustomCode, trimmedUrl);
+            dbContext.Links.Add(customLink);
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return new CreateLinkOutcome.Created(ToLinkResponse(customLink));
+            }
+            catch (DbUpdateException exception) when (IsUniqueConstraintViolation(exception))
+            {
+                dbContext.Entry(customLink).State = EntityState.Detached;
+                return new CreateLinkOutcome.CustomCodeTaken(new Dictionary<string, string[]>
+                {
+                    [CustomCodeFieldName] = ["This code is already taken. Choose another code."],
+                });
+            }
         }
 
         for (var attempt = 1; attempt <= MaxGeneratedCodeAttempts; attempt++)
         {
-            var link = new Link
-            {
-                Id = Guid.CreateVersion7(),
-                Code = shortCodeGenerator.GenerateCode(),
-                Url = trimmedUrl,
-                CreatedAt = DateTime.UtcNow,
-            };
+            var link = BuildLink(shortCodeGenerator.GenerateCode(), trimmedUrl);
             dbContext.Links.Add(link);
             try
             {
@@ -66,6 +103,29 @@ public sealed class LinkService(
         return storedLinks.Select(ToLinkResponse).ToList();
     }
 
+    private static Link BuildLink(string code, string trimmedUrl) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        Code = code,
+        Url = trimmedUrl,
+        CreatedAt = DateTime.UtcNow,
+    };
+
+    private static string? FindCustomCodeError(string trimmedCustomCode)
+    {
+        if (!GetCustomCodePattern().IsMatch(trimmedCustomCode))
+        {
+            return "Use 3 to 32 characters: letters a to z or A to Z, digits, hyphens (-) or underscores (_).";
+        }
+
+        if (ReservedCodes.Contains(trimmedCustomCode, StringComparer.OrdinalIgnoreCase))
+        {
+            return "This code is reserved. Choose another code.";
+        }
+
+        return null;
+    }
+
     private string? FindUrlError(string trimmedUrl)
     {
         if (trimmedUrl.Length == 0)
@@ -93,12 +153,17 @@ public sealed class LinkService(
     }
 
     // A redirect to any alias of this app's host can loop. A trailing dot names the same DNS host, and when the app
-    // runs on loopback, every loopback address reaches it.
+    // runs on loopback, every loopback address reaches it. So does the unspecified address (0.0.0.0 or [::]) on
+    // macOS and Linux, although Uri.IsLoopback is false for it.
     private bool PointsAtThisApp(Uri parsedUrl) =>
         string.Equals(ComparableHost(parsedUrl), ComparableHost(publicBaseUrl), StringComparison.OrdinalIgnoreCase)
-        || (publicBaseUrl.IsLoopback && parsedUrl.IsLoopback);
+        || (publicBaseUrl.IsLoopback && (parsedUrl.IsLoopback || IsUnspecifiedAddress(parsedUrl)));
 
     private static string ComparableHost(Uri url) => url.IdnHost.TrimEnd('.');
+
+    private static bool IsUnspecifiedAddress(Uri url) =>
+        IPAddress.TryParse(url.DnsSafeHost, out var hostAddress)
+        && (hostAddress.Equals(IPAddress.Any) || hostAddress.Equals(IPAddress.IPv6Any));
 
     private static bool IsUniqueConstraintViolation(DbUpdateException exception) =>
         exception.InnerException is SqliteException

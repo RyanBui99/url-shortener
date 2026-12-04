@@ -32,11 +32,11 @@ Frontend criteria are component tests. Manual checks are marked.
 - AC-S3-4 (frontend): After a create, the new link appears at the top of the history.
 
 ### Story 4: A user can choose a custom code
-- AC-S4-1: `POST /api/links` with a valid custom code returns `201` with that code exactly as entered. This also works for a URL that already has a link.
+- AC-S4-1: `POST /api/links` with a valid custom code returns `201` with that code exactly as entered. This also works for a URL that already has a link. `customCode: " "` returns a generated code.
 - AC-S4-2: `/My-Link` and `/my-link` can be created as two links, and each redirects to its own URL.
 - AC-S4-3: A custom code that is already taken returns `409` as ProblemDetails, with an error on `customCode`.
 - AC-S4-4: Concurrent requests for the same custom code create exactly one link. All other requests get `409`.
-- AC-S4-5: A custom code that breaks the pattern `^[A-Za-z0-9_-]{3,32}$` or is a reserved word in any case (`api`, `assets`, so also `API`) returns `400` with an error on `customCode`.
+- AC-S4-5: A custom code that breaks the pattern `^[A-Za-z0-9_-]{3,32}$` or is a reserved word in any case returns `400` with an error on `customCode`. The reserved words are exactly `api` and `assets`, so `API` is also rejected.
 - AC-S4-6 (frontend): The form has an optional custom code input. A server error on `customCode` appears under it.
 
 ## Data
