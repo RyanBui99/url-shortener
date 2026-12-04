@@ -10,7 +10,6 @@ const problemDetailsSchema = z.object({
 
 export type ProblemDetails = z.infer<typeof problemDetailsSchema>
 
-/** Returns the ProblemDetails in a response body, or null when the body is not one. */
 export function parseProblemDetails(responseBody: unknown): ProblemDetails | null {
   const parsedProblem = problemDetailsSchema.safeParse(responseBody)
   return parsedProblem.success ? parsedProblem.data : null
