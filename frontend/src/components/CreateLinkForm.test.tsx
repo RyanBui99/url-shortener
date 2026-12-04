@@ -40,7 +40,7 @@ test('AC-S1-6: shows the short URL after a successful create', async () => {
   const [requestPath, requestInit] = fetchMock.mock.calls[0]
   expect(requestPath).toBe('/api/links')
   expect(requestInit?.method).toBe('POST')
-  expect(JSON.parse(String(requestInit?.body))).toEqual({ url: 'https://example.com/a/long/path' })
+  expect(requestInit?.body).toBe(JSON.stringify({ url: 'https://example.com/a/long/path' }))
 })
 
 test('AC-S1-6: disables the submit button while a create runs', async () => {
@@ -50,10 +50,10 @@ test('AC-S1-6: disables the submit button while a create runs', async () => {
 
   submitUrl('https://example.com/a/long/path')
 
-  const submitButton = screen.getByRole('button', { name: /shorten/i }) as HTMLButtonElement
-  expect(submitButton.disabled).toBe(true)
+  const submitButton = screen.getByRole('button', { name: /shorten/i })
+  expect(submitButton).toHaveProperty('disabled', true)
   resolveCreate(jsonResponse(createdLinkBody, 201))
-  await waitFor(() => expect(submitButton.disabled).toBe(false))
+  await waitFor(() => expect(submitButton).toHaveProperty('disabled', false))
 })
 
 test('AC-S1-7: shows a server error on url under the URL input', async () => {
@@ -84,6 +84,6 @@ test.each([
 
   const formMessages = await screen.findAllByRole('alert')
   expect(formMessages).toHaveLength(1)
-  expect((screen.getByLabelText('Long URL') as HTMLInputElement).value).toBe('https://example.com/kept-value')
-  expect((screen.getByRole('button', { name: /shorten/i }) as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.getByLabelText('Long URL')).toHaveProperty('value', 'https://example.com/kept-value')
+  expect(screen.getByRole('button', { name: /shorten/i })).toHaveProperty('disabled', false)
 })

@@ -1,14 +1,17 @@
+import { z } from 'zod'
 import { parseProblemDetails } from './problemDetails'
 
 const linksPath = '/api/links'
 
 /** One link, as `POST /api/links` returns it. `createdAt` is ISO 8601 in UTC. */
-export type LinkResponse = {
-  code: string
-  shortUrl: string
-  url: string
-  createdAt: string
-}
+const linkResponseSchema = z.object({
+  code: z.string(),
+  shortUrl: z.string(),
+  url: z.string(),
+  createdAt: z.string(),
+})
+
+export type LinkResponse = z.infer<typeof linkResponseSchema>
 
 export type CreateLinkField = 'url'
 
@@ -16,14 +19,6 @@ export type CreateLinkResult =
   | { status: 'created'; link: LinkResponse }
   | { status: 'invalid'; fieldErrors: Partial<Record<CreateLinkField, string>> }
   | { status: 'failed' }
-
-function isLinkResponse(candidate: unknown): candidate is LinkResponse {
-  if (typeof candidate !== 'object' || candidate === null) {
-    return false
-  }
-  const fields = candidate as Record<string, unknown>
-  return ['code', 'shortUrl', 'url', 'createdAt'].every((fieldName) => typeof fields[fieldName] === 'string')
-}
 
 /** Reads a JSON body. A body that is not JSON (an HTML error page from a proxy) reads as null. */
 async function readJsonBody(response: Response): Promise<unknown> {
@@ -50,8 +45,9 @@ export async function createLink(longUrl: string): Promise<CreateLinkResult> {
 
   const responseBody = await readJsonBody(response)
 
-  if (response.status === 201 && isLinkResponse(responseBody)) {
-    return { status: 'created', link: responseBody }
+  const parsedLink = linkResponseSchema.safeParse(responseBody)
+  if (response.status === 201 && parsedLink.success) {
+    return { status: 'created', link: parsedLink.data }
   }
 
   const urlError = parseProblemDetails(responseBody)?.errors?.url?.[0]
