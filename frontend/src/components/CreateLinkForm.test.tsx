@@ -10,6 +10,7 @@ const createdLinkBody = {
 }
 
 const fetchMock = vi.fn<typeof fetch>()
+const onLinkCreatedMock = vi.fn()
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
@@ -18,6 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   fetchMock.mockReset()
+  onLinkCreatedMock.mockReset()
 })
 
 function jsonResponse(responseBody: unknown, status: number, contentType = 'application/json'): Response {
@@ -31,7 +33,7 @@ function submitUrl(longUrl: string) {
 
 test('AC-S1-6: shows the short URL after a successful create', async () => {
   fetchMock.mockResolvedValue(jsonResponse(createdLinkBody, 201))
-  render(<CreateLinkForm />)
+  render(<CreateLinkForm onLinkCreated={onLinkCreatedMock} />)
 
   submitUrl('https://example.com/a/long/path')
 
@@ -41,12 +43,14 @@ test('AC-S1-6: shows the short URL after a successful create', async () => {
   expect(requestPath).toBe('/api/links')
   expect(requestInit?.method).toBe('POST')
   expect(requestInit?.body).toBe(JSON.stringify({ url: 'https://example.com/a/long/path' }))
+  expect(onLinkCreatedMock).toHaveBeenCalledExactlyOnceWith(createdLinkBody)
+  expect(screen.getByLabelText('Long URL')).toHaveProperty('value', '')
 })
 
 test('AC-S1-6: disables the submit button while a create runs', async () => {
   let resolveCreate: (response: Response) => void = () => {}
   fetchMock.mockReturnValue(new Promise<Response>((resolve) => (resolveCreate = resolve)))
-  render(<CreateLinkForm />)
+  render(<CreateLinkForm onLinkCreated={onLinkCreatedMock} />)
 
   submitUrl('https://example.com/a/long/path')
 
@@ -56,12 +60,25 @@ test('AC-S1-6: disables the submit button while a create runs', async () => {
   await waitFor(() => expect(submitButton).toHaveProperty('disabled', false))
 })
 
+test('AC-S1-6: a URL typed while a create runs is kept after the create succeeds', async () => {
+  let resolveCreate: (response: Response) => void = () => {}
+  fetchMock.mockReturnValue(new Promise<Response>((resolve) => (resolveCreate = resolve)))
+  render(<CreateLinkForm onLinkCreated={onLinkCreatedMock} />)
+
+  submitUrl('https://example.com/a/long/path')
+  fireEvent.change(screen.getByLabelText('Long URL'), { target: { value: 'https://example.com/typed-meanwhile' } })
+  resolveCreate(jsonResponse(createdLinkBody, 201))
+
+  await waitFor(() => expect(onLinkCreatedMock).toHaveBeenCalledOnce())
+  expect(screen.getByLabelText('Long URL')).toHaveProperty('value', 'https://example.com/typed-meanwhile')
+})
+
 test('AC-S1-7: shows a server error on url under the URL input', async () => {
   const urlErrorMessage = 'Enter a full URL that starts with http:// or https://.'
   fetchMock.mockResolvedValue(
     jsonResponse({ status: 400, title: 'One or more validation errors occurred.', errors: { url: [urlErrorMessage] } }, 400, 'application/problem+json'),
   )
-  render(<CreateLinkForm />)
+  render(<CreateLinkForm onLinkCreated={onLinkCreatedMock} />)
 
   submitUrl('ftp://example.com/file')
 
@@ -78,7 +95,7 @@ test.each([
   ['a 502 HTML page from the proxy', () => fetchMock.mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }))],
 ])('AC-S1-7: %s shows one message on the form and keeps the input value', async (_failureName, arrangeFailure) => {
   arrangeFailure()
-  render(<CreateLinkForm />)
+  render(<CreateLinkForm onLinkCreated={onLinkCreatedMock} />)
 
   submitUrl('https://example.com/kept-value')
 

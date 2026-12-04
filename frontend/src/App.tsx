@@ -1,6 +1,10 @@
 import { CreateLinkForm } from './components/CreateLinkForm'
+import { LinkHistory } from './components/LinkHistory'
+import { useLinkHistory } from './hooks/useLinkHistory'
 
 function App() {
+  const { linkHistoryState, addLink } = useLinkHistory()
+
   return (
     <div className="app">
       <header className="app-header">
@@ -11,8 +15,9 @@ function App() {
         <section className="create-section" aria-labelledby="create-heading">
           <h1 id="create-heading">Shorten a long link</h1>
           <p className="lead">Paste a URL. You get a short link that redirects to it.</p>
-          <CreateLinkForm />
+          <CreateLinkForm onLinkCreated={addLink} />
         </section>
+        <LinkHistory linkHistoryState={linkHistoryState} />
       </main>
     </div>
   )

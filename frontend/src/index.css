@@ -202,6 +202,74 @@ body {
   border-radius: 2px;
 }
 
+.history-section {
+  margin-top: 72px;
+}
+
+.history-section h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.history-message {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--muted);
+}
+
+.history-message.form-error {
+  color: var(--danger);
+}
+
+.history-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+}
+
+.history-table th,
+.history-table td {
+  padding: 12px 16px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--control-border);
+}
+
+.history-table td {
+  overflow-wrap: anywhere;
+}
+
+.history-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.history-table th {
+  font-size: var(--fs-small);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.history-table th:first-child {
+  width: 34%;
+}
+
+.history-table th:last-child {
+  width: 22%;
+}
+
+.history-table .short-link {
+  font-size: var(--fs-body);
+}
+
+.history-long-url,
+.history-created-at {
+  color: var(--muted);
+}
+
 @media (max-width: 480px) {
   :root {
     --fs-title: 26px;
@@ -214,6 +282,11 @@ body {
 
   .joined-field button {
     padding: 0 16px;
+  }
+
+  .history-table th,
+  .history-table td {
+    padding: 10px 8px;
   }
 }
 

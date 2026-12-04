@@ -1,12 +1,21 @@
 import { useState, type FormEvent } from 'react'
+import type { LinkResponse } from '../api/linksClient'
 import { useCreateLink } from '../hooks/useCreateLink'
 
 const urlInputId = 'long-url'
 const urlErrorId = 'long-url-error'
 
-export function CreateLinkForm() {
-  const { createLinkState, submitLink } = useCreateLink()
+type CreateLinkFormProps = {
+  onLinkCreated: (createdLink: LinkResponse) => void
+}
+
+export function CreateLinkForm({ onLinkCreated }: CreateLinkFormProps) {
   const [longUrl, setLongUrl] = useState('')
+  const { createLinkState, submitLink } = useCreateLink((createdLink) => {
+    // The input stays editable during a create, so keep anything typed since the submit.
+    setLongUrl((currentUrl) => (currentUrl.trim() === createdLink.url ? '' : currentUrl))
+    onLinkCreated(createdLink)
+  })
 
   const isSubmitting = createLinkState.status === 'submitting'
   const urlError = createLinkState.status === 'invalid' ? createLinkState.fieldErrors.url : undefined
