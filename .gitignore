@@ -1,0 +1,22 @@
+# .NET
+bin/
+obj/
+*.user
+
+# SQLite database files
+*.db
+*.db-shm
+*.db-wal
+
+# Node
+node_modules/
+dist/
+
+# Editors and OS
+.DS_Store
+.vs/
+.idea/
+.vscode/
+
+# Local Claude Code settings
+.claude/settings.local.json
