@@ -51,6 +51,12 @@ public sealed class LinkService(
         return new CreateLinkOutcome.CodesExhausted();
     }
 
+    public Task<string?> FindUrlByCodeAsync(string code, CancellationToken cancellationToken) =>
+        dbContext.Links
+            .Where(link => link.Code == code)
+            .Select(link => link.Url)
+            .SingleOrDefaultAsync(cancellationToken);
+
     private string? FindUrlError(string trimmedUrl)
     {
         if (trimmedUrl.Length == 0)
@@ -69,13 +75,21 @@ public sealed class LinkService(
             return "Enter a full URL that starts with http:// or https://.";
         }
 
-        if (string.Equals(parsedUrl.Host, publicBaseUrl.Host, StringComparison.OrdinalIgnoreCase))
+        if (PointsAtThisApp(parsedUrl))
         {
-            return "This URL is already a short link of this app. Enter a URL on another site.";
+            return "This URL points to this app. Enter a URL on another site.";
         }
 
         return null;
     }
+
+    // A redirect to any alias of this app's host can loop. A trailing dot names the same DNS host, and when the app
+    // runs on loopback, every loopback address reaches it.
+    private bool PointsAtThisApp(Uri parsedUrl) =>
+        string.Equals(ComparableHost(parsedUrl), ComparableHost(publicBaseUrl), StringComparison.OrdinalIgnoreCase)
+        || (publicBaseUrl.IsLoopback && parsedUrl.IsLoopback);
+
+    private static string ComparableHost(Uri url) => url.IdnHost.TrimEnd('.');
 
     private static bool IsUniqueConstraintViolation(DbUpdateException exception) =>
         exception.InnerException is SqliteException

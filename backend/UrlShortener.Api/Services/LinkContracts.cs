@@ -15,6 +15,5 @@ public abstract record CreateLinkOutcome
     /// <summary>Field errors, keyed by the request property name.</summary>
     public sealed record Invalid(IDictionary<string, string[]> FieldErrors) : CreateLinkOutcome;
 
-    /// <summary>Every generated code was already in use.</summary>
     public sealed record CodesExhausted : CreateLinkOutcome;
 }

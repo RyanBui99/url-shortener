@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Microsoft.AspNetCore.Http.HttpResults;
 using UrlShortener.Api.Services;
 
@@ -9,7 +10,25 @@ public static class LinkEndpoints
     public static IEndpointRouteBuilder MapLinkEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/api/links", CreateLinkAsync);
+        endpoints.MapGet("/{code}", FollowLinkAsync);
         return endpoints;
+    }
+
+    private static async Task<Results<RedirectHttpResult, ContentHttpResult>> FollowLinkAsync(
+        string code,
+        LinkService linkService,
+        CancellationToken cancellationToken)
+    {
+        var longUrl = await linkService.FindUrlByCodeAsync(code, cancellationToken);
+        if (longUrl is null)
+        {
+            return TypedResults.Content(NotFoundPage.Html, "text/html", Encoding.UTF8, StatusCodes.Status404NotFound);
+        }
+
+        // Kestrel rejects non-ASCII header values. IdnHost is the punycode host; AbsoluteUri percent-encodes the rest.
+        var parsedUrl = new Uri(longUrl);
+        var asciiUrl = new UriBuilder(parsedUrl) { Host = parsedUrl.IdnHost }.Uri.AbsoluteUri;
+        return TypedResults.Redirect(asciiUrl);
     }
 
     private static async Task<Results<Created<LinkResponse>, ValidationProblem, ProblemHttpResult>> CreateLinkAsync(

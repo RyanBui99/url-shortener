@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -98,13 +99,20 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         var secondLink = await secondResponse.Content.ReadFromJsonAsync<CreatedLinkBody>();
         Assert.NotEqual(firstLink?.Code, secondLink?.Code);
 
-        // Story 2 extends this test to follow both short URLs.
         using var scope = factory.Services.CreateScope();
         var storedCodes = await scope.ServiceProvider.GetRequiredService<LinksDbContext>().Links
             .Where(link => link.Url == repeatedUrl)
             .Select(link => link.Code)
             .ToListAsync();
         Assert.Equal(new[] { firstLink!.Code, secondLink!.Code }.Order(), storedCodes.Order());
+
+        var nonRedirectingClient = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        foreach (var shortCode in new[] { firstLink.Code, secondLink.Code })
+        {
+            var redirectResponse = await nonRedirectingClient.GetAsync($"/{shortCode}");
+            Assert.Equal(HttpStatusCode.Found, redirectResponse.StatusCode);
+            Assert.Equal(repeatedUrl, redirectResponse.Headers.GetValues("Location").Single());
+        }
     }
 
     private const int MaxUrlLength = 2048;
@@ -121,6 +129,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         UrlOfLength(MaxUrlLength + 1),
         $"{LinksApiFactory.PublicBaseUrl}/abc12345",
         "http://SHO.RT/other-port-and-case",
+        "https://sho.rt./trailing-dot",
     };
 
     [Theory]
@@ -133,6 +142,32 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
 
         var problemDetails = await AssertProblemDetailsAsync(response, HttpStatusCode.BadRequest);
         Assert.NotEmpty(problemDetails.GetProperty("errors").GetProperty("url").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData("http://localhost.:5185/trailing-dot")]
+    [InlineData("http://127.0.0.1:5185/ipv4-loopback")]
+    [InlineData("http://[::1]:5185/ipv6-loopback")]
+    public async Task LoopbackAliasWhenPublicBaseUrlIsLoopback_Returns400WithErrorOnUrl(string loopbackAliasUrl)
+    {
+        var client = factory
+            .WithWebHostBuilder(builder => builder.UseSetting("Links:PublicBaseUrl", "http://localhost:5185"))
+            .CreateClient();
+
+        var response = await client.PostAsJsonAsync(CreateLinkPath, new { url = loopbackAliasUrl });
+
+        var problemDetails = await AssertProblemDetailsAsync(response, HttpStatusCode.BadRequest);
+        Assert.NotEmpty(problemDetails.GetProperty("errors").GetProperty("url").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task LoopbackUrlWhenPublicBaseUrlIsNotLoopback_Returns201()
+    {
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(CreateLinkPath, new { url = "http://127.0.0.1:3000/local-service" });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
     [Fact]
@@ -221,7 +256,6 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         var problemDetails = JsonSerializer.Deserialize<JsonElement>(rawProblemDetails);
         Assert.Equal((int)expectedStatus, problemDetails.GetProperty("status").GetInt32());
 
-        // No response may expose exception details (CLAUDE.md, AC-S1-5).
         Assert.False(problemDetails.TryGetProperty("exception", out _), rawProblemDetails);
         Assert.DoesNotContain("Exception", rawProblemDetails);
         Assert.DoesNotContain(" at ", rawProblemDetails);
