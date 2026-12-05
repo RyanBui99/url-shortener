@@ -72,7 +72,6 @@ body {
 .create-section {
   max-width: var(--form-width);
   margin: 0 auto;
-  padding-top: 88px;
 }
 
 .create-section h1 {
@@ -212,7 +211,7 @@ body {
 }
 
 .history-section {
-  margin-top: 72px;
+  margin-top: 32px;
 }
 
 .history-section h2 {
@@ -266,16 +265,11 @@ body {
   width: 34%;
 }
 
-.history-table th:last-child {
-  width: 22%;
-}
-
 .history-table .short-link {
   font-size: var(--fs-body);
 }
 
-.history-long-url,
-.history-created-at {
+.history-long-url {
   color: var(--muted);
 }
 
@@ -283,10 +277,6 @@ body {
   :root {
     --fs-title: 26px;
     --page-gutter: 16px;
-  }
-
-  .create-section {
-    padding-top: 40px;
   }
 
   .joined-field button {

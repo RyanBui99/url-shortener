@@ -14,7 +14,7 @@ type CreateLinkFormProps = {
 export function CreateLinkForm({ onLinkCreated }: CreateLinkFormProps) {
   const [longUrl, setLongUrl] = useState('')
   const [customCode, setCustomCode] = useState('')
-  const { createLinkState, submitLink } = useCreateLink((createdLink) => {
+  const { createLinkState, submitLink, clearFieldError } = useCreateLink((createdLink) => {
     // The inputs stay editable during a create, so keep anything typed since the submit.
     setLongUrl((currentUrl) => (currentUrl.trim() === createdLink.url ? '' : currentUrl))
     setCustomCode((currentCode) => (currentCode.trim() === createdLink.code ? '' : currentCode))
@@ -46,7 +46,10 @@ export function CreateLinkForm({ onLinkCreated }: CreateLinkFormProps) {
           autoComplete="url"
           placeholder="https://example.com/a/long/path"
           value={longUrl}
-          onChange={(changeEvent) => setLongUrl(changeEvent.target.value)}
+          onChange={(changeEvent) => {
+            setLongUrl(changeEvent.target.value)
+            clearFieldError('url')
+          }}
           aria-invalid={urlError !== undefined || undefined}
           aria-describedby={urlError !== undefined ? urlErrorId : undefined}
         />
@@ -74,7 +77,10 @@ export function CreateLinkForm({ onLinkCreated }: CreateLinkFormProps) {
           spellCheck={false}
           placeholder="my-link"
           value={customCode}
-          onChange={(changeEvent) => setCustomCode(changeEvent.target.value)}
+          onChange={(changeEvent) => {
+            setCustomCode(changeEvent.target.value)
+            clearFieldError('customCode')
+          }}
           aria-invalid={customCodeError !== undefined || undefined}
           aria-describedby={customCodeError !== undefined ? customCodeErrorId : undefined}
         />

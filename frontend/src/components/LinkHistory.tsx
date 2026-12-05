@@ -2,8 +2,6 @@ import type { LinkHistoryState } from '../hooks/useLinkHistory'
 
 const historyHeadingId = 'history-heading'
 
-const createdAtFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
 type LinkHistoryProps = {
   linkHistoryState: LinkHistoryState
 }
@@ -35,7 +33,6 @@ export function LinkHistory({ linkHistoryState }: LinkHistoryProps) {
             <tr>
               <th scope="col">Short link</th>
               <th scope="col">Long URL</th>
-              <th scope="col">Created</th>
             </tr>
           </thead>
           <tbody>
@@ -47,9 +44,6 @@ export function LinkHistory({ linkHistoryState }: LinkHistoryProps) {
                   </a>
                 </td>
                 <td className="history-long-url">{link.url}</td>
-                <td className="history-created-at">
-                  <time dateTime={link.createdAt}>{createdAtFormat.format(new Date(link.createdAt))}</time>
-                </td>
               </tr>
             ))}
           </tbody>

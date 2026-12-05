@@ -27,7 +27,7 @@ afterEach(() => {
   fetchMock.mockReset()
 })
 
-function jsonResponse(responseBody: unknown, status: number, contentType = 'application/json'): Response {
+function buildJsonResponse(responseBody: unknown, status: number, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(responseBody), { status, headers: { 'Content-Type': contentType } })
 }
 
@@ -47,7 +47,7 @@ test('AC-S3-3: shows a loading state while the history loads', async () => {
 })
 
 test('AC-S3-3: shows an empty state when there are no links', async () => {
-  fetchMock.mockResolvedValue(jsonResponse([], 200))
+  fetchMock.mockResolvedValue(buildJsonResponse([], 200))
   render(<App />)
 
   expect(await screen.findByText('No links yet. Links you shorten appear here.')).not.toBeNull()
@@ -56,8 +56,8 @@ test('AC-S3-3: shows an empty state when there are no links', async () => {
 
 test.each([
   ['a network error', () => fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))],
-  ['a 500 ProblemDetails', () => fetchMock.mockResolvedValue(jsonResponse({ status: 500, title: 'An error occurred' }, 500, 'application/problem+json'))],
-  ['a link with a createdAt that is not a date', () => fetchMock.mockResolvedValue(jsonResponse([{ ...olderLink, createdAt: '' }], 200))],
+  ['a 500 ProblemDetails', () => fetchMock.mockResolvedValue(buildJsonResponse({ status: 500, title: 'An error occurred' }, 500, 'application/problem+json'))],
+  ['a link with a createdAt that is not a date', () => fetchMock.mockResolvedValue(buildJsonResponse([{ ...olderLink, createdAt: '' }], 200))],
 ])('AC-S3-3: %s shows one error message', async (_failureName, arrangeFailure) => {
   arrangeFailure()
   render(<App />)
@@ -68,7 +68,7 @@ test.each([
 })
 
 test('AC-S3-3: shows the links in the order the server returns them', async () => {
-  fetchMock.mockResolvedValue(jsonResponse([newerLink, olderLink], 200))
+  fetchMock.mockResolvedValue(buildJsonResponse([newerLink, olderLink], 200))
   render(<App />)
 
   const historyTable = await screen.findByRole('table', { name: 'Your links' })
@@ -86,7 +86,7 @@ const createdLink = {
 function arrangeHistoryThenCreate(historyLinks: unknown[]) {
   fetchMock.mockImplementation((_requestPath, requestInit) =>
     Promise.resolve(
-      requestInit?.method === 'POST' ? jsonResponse(createdLink, 201) : jsonResponse(historyLinks, 200),
+      requestInit?.method === 'POST' ? buildJsonResponse(createdLink, 201) : buildJsonResponse(historyLinks, 200),
     ),
   )
 }

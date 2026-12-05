@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import { createLink, type CreateLinkRequest, type CreateLinkResult, type LinkResponse } from '../api/linksClient'
+import {
+  createLink,
+  type CreateLinkField,
+  type CreateLinkRequest,
+  type CreateLinkResult,
+  type LinkResponse,
+} from '../api/linksClient'
 
 export type CreateLinkState = { status: 'idle' } | { status: 'submitting' } | CreateLinkResult
 
@@ -15,5 +21,17 @@ export function useCreateLink(onLinkCreated: (createdLink: LinkResponse) => void
     }
   }
 
-  return { createLinkState, submitLink }
+  // A field error describes the value that was sent, so it no longer applies once the user edits that field.
+  function clearFieldError(editedField: CreateLinkField) {
+    setCreateLinkState((currentState) => {
+      if (currentState.status !== 'invalid' || currentState.fieldErrors[editedField] === undefined) {
+        return currentState
+      }
+      const remainingFieldErrors = { ...currentState.fieldErrors }
+      delete remainingFieldErrors[editedField]
+      return { status: 'invalid', fieldErrors: remainingFieldErrors }
+    })
+  }
+
+  return { createLinkState, submitLink, clearFieldError }
 }
