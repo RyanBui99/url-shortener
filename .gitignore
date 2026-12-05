@@ -3,6 +3,9 @@ bin/
 obj/
 *.user
 
+# Frontend build, served by the API
+backend/UrlShortener.Api/wwwroot/
+
 # SQLite database files
 *.db
 *.db-shm
