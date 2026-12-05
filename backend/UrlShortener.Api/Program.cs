@@ -14,7 +14,7 @@ builder.Services
     .AddOptions<ShortLinkOptions>()
     .Bind(builder.Configuration.GetSection(ShortLinkOptions.SectionName))
     .Validate(
-        linkOptions => linkOptions.PublicBaseUrl is { IsAbsoluteUri: true },
+        shortLinkOptions => shortLinkOptions.PublicBaseUrl is { IsAbsoluteUri: true },
         $"{ShortLinkOptions.SectionName}:{nameof(ShortLinkOptions.PublicBaseUrl)} must be an absolute URL.")
     .ValidateOnStart();
 builder.Services.AddDbContext<LinksDbContext>((serviceProvider, dbContextOptions) =>
@@ -38,6 +38,11 @@ using (var migrationScope = app.Services.CreateScope())
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseDefaultFiles();
+app.UseStaticFiles();
+// Static files skip a request that already matched an endpoint, and /{code} matches /favicon.svg.
+// Routing after static files lets a real file win.
+app.UseRouting();
 
 app.MapLinkEndpoints();
 

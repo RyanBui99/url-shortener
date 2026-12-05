@@ -10,10 +10,11 @@ namespace UrlShortener.Api.Services;
 public sealed partial class LinkService(
     LinksDbContext dbContext,
     IShortCodeGenerator shortCodeGenerator,
-    IOptions<ShortLinkOptions> linkOptions)
+    IOptions<ShortLinkOptions> shortLinkOptions)
 {
     // With 36^8 codes, five collisions in a row means something is wrong, not bad luck.
     private const int MaxGeneratedCodeAttempts = 5;
+    private const int MinCustomCodeLength = 3;
     private const string UrlFieldName = "url";
     private const string CustomCodeFieldName = "customCode";
     private const int SqliteConstraintErrorCode = 19;
@@ -22,10 +23,10 @@ public sealed partial class LinkService(
     // The first path segments the app serves itself. ASP.NET Core routes ignore case, so any case is reserved.
     private static readonly string[] ReservedCodes = ["api", "assets"];
 
-    [GeneratedRegex("^[A-Za-z0-9_-]{3,32}$")]
+    [GeneratedRegex("^[A-Za-z0-9_-]+$")]
     private static partial Regex GetCustomCodePattern();
 
-    private readonly Uri publicBaseUrl = linkOptions.Value.PublicBaseUrl!;
+    private readonly Uri publicBaseUrl = shortLinkOptions.Value.PublicBaseUrl!;
 
     public async Task<CreateLinkOutcome> CreateAsync(
         string? requestedUrl,
@@ -113,9 +114,11 @@ public sealed partial class LinkService(
 
     private static string? FindCustomCodeError(string trimmedCustomCode)
     {
-        if (!GetCustomCodePattern().IsMatch(trimmedCustomCode))
+        if (trimmedCustomCode.Length is < MinCustomCodeLength or > Link.MaxCodeLength
+            || !GetCustomCodePattern().IsMatch(trimmedCustomCode))
         {
-            return "Use 3 to 32 characters: letters a to z or A to Z, digits, hyphens (-) or underscores (_).";
+            return $"Use {MinCustomCodeLength} to {Link.MaxCodeLength} characters: "
+                + "letters a to z or A to Z, digits, hyphens (-) or underscores (_).";
         }
 
         if (ReservedCodes.Contains(trimmedCustomCode, StringComparer.OrdinalIgnoreCase))
@@ -156,10 +159,10 @@ public sealed partial class LinkService(
     // runs on loopback, every loopback address reaches it. So does the unspecified address (0.0.0.0 or [::]) on
     // macOS and Linux, although Uri.IsLoopback is false for it.
     private bool PointsAtThisApp(Uri parsedUrl) =>
-        string.Equals(ComparableHost(parsedUrl), ComparableHost(publicBaseUrl), StringComparison.OrdinalIgnoreCase)
+        string.Equals(GetComparableHost(parsedUrl), GetComparableHost(publicBaseUrl), StringComparison.OrdinalIgnoreCase)
         || (publicBaseUrl.IsLoopback && (parsedUrl.IsLoopback || IsUnspecifiedAddress(parsedUrl)));
 
-    private static string ComparableHost(Uri url) => url.IdnHost.TrimEnd('.');
+    private static string GetComparableHost(Uri url) => url.IdnHost.TrimEnd('.');
 
     private static bool IsUnspecifiedAddress(Uri url) =>
         IPAddress.TryParse(url.DnsSafeHost, out var hostAddress)

@@ -8,7 +8,7 @@ public sealed partial class ShortCodeTests
     private const int SampledCodeCount = 1000;
 
     [GeneratedRegex("^[a-z0-9]{8}$")]
-    private static partial Regex GeneratedCodePattern();
+    private static partial Regex GetGeneratedCodePattern();
 
     [Fact]
     public void GeneratedCodes_AreEightLowercaseBase36Characters()
@@ -17,7 +17,7 @@ public sealed partial class ShortCodeTests
 
         var generatedCodes = Enumerable.Range(0, SampledCodeCount).Select(_ => shortCodeGenerator.GenerateCode()).ToList();
 
-        Assert.All(generatedCodes, generatedCode => Assert.Matches(GeneratedCodePattern(), generatedCode));
+        Assert.All(generatedCodes, generatedCode => Assert.Matches(GetGeneratedCodePattern(), generatedCode));
         Assert.Equal(SampledCodeCount, generatedCodes.Distinct().Count());
     }
 }

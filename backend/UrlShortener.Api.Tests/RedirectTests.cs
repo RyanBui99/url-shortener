@@ -8,7 +8,7 @@ public sealed class RedirectTests(LinksApiFactory factory) : IClassFixture<Links
 {
     private const string CreateLinkPath = "/api/links";
 
-    private sealed record CreatedLinkBody(string Code);
+    private sealed record LinkResponseBody(string Code);
 
     [Fact]
     public async Task KnownCode_Returns302WithLocationOfLongUrl()
@@ -100,7 +100,7 @@ public sealed class RedirectTests(LinksApiFactory factory) : IClassFixture<Links
     {
         var createResponse = await client.PostAsJsonAsync(CreateLinkPath, new { url = longUrl });
         createResponse.EnsureSuccessStatusCode();
-        var createdLink = await createResponse.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        var createdLink = await createResponse.Content.ReadFromJsonAsync<LinkResponseBody>();
         return createdLink!.Code;
     }
 }

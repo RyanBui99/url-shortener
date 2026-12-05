@@ -15,11 +15,12 @@ namespace UrlShortener.Api.Tests;
 public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFixture<LinksApiFactory>
 {
     private const string CreateLinkPath = "/api/links";
+    private const string UnexpectedExceptionMessage = "secret-internal-failure-detail";
 
     [GeneratedRegex("^[a-z0-9]{8}$")]
-    private static partial Regex GeneratedCodePattern();
+    private static partial Regex GetGeneratedCodePattern();
 
-    private sealed record CreatedLinkBody(string Code, string ShortUrl, string Url, DateTime CreatedAt);
+    private sealed record LinkResponseBody(string Code, string ShortUrl, string Url, DateTime CreatedAt);
 
     [Fact]
     public async Task ValidUrl_Returns201WithGeneratedCodeAndShortUrl()
@@ -30,9 +31,9 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         var response = await client.PostAsJsonAsync(CreateLinkPath, new { url = "https://example.com/some/long/path" });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var createdLink = await response.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        var createdLink = await response.Content.ReadFromJsonAsync<LinkResponseBody>();
         Assert.NotNull(createdLink);
-        Assert.Matches(GeneratedCodePattern(), createdLink.Code);
+        Assert.Matches(GetGeneratedCodePattern(), createdLink.Code);
         Assert.Equal($"{LinksApiFactory.PublicBaseUrl}/{createdLink.Code}", createdLink.ShortUrl);
         Assert.Equal("https://example.com/some/long/path", createdLink.Url);
         Assert.Equal(DateTimeKind.Utc, createdLink.CreatedAt.Kind);
@@ -48,7 +49,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
 
         var response = await client.PostAsJsonAsync(CreateLinkPath, new { url = "https://example.com/uuid-id" });
 
-        var createdLink = await response.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        var createdLink = await response.Content.ReadFromJsonAsync<LinkResponseBody>();
         using var scope = factory.Services.CreateScope();
         var storedLink = await scope.ServiceProvider.GetRequiredService<LinksDbContext>().Links
             .SingleAsync(link => link.Code == createdLink!.Code);
@@ -65,7 +66,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
 
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Created, secondResponse.StatusCode);
-        var secondLink = await secondResponse.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        var secondLink = await secondResponse.Content.ReadFromJsonAsync<LinkResponseBody>();
         Assert.Equal("fresh001", secondLink?.Code);
     }
 
@@ -95,8 +96,8 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
 
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Created, secondResponse.StatusCode);
-        var firstLink = await firstResponse.Content.ReadFromJsonAsync<CreatedLinkBody>();
-        var secondLink = await secondResponse.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        var firstLink = await firstResponse.Content.ReadFromJsonAsync<LinkResponseBody>();
+        var secondLink = await secondResponse.Content.ReadFromJsonAsync<LinkResponseBody>();
         Assert.NotEqual(firstLink?.Code, secondLink?.Code);
 
         using var scope = factory.Services.CreateScope();
@@ -125,7 +126,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
             new { url = "https://example.com/custom", customCode = "My_Custom-Code1" });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var createdLink = await response.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        var createdLink = await response.Content.ReadFromJsonAsync<LinkResponseBody>();
         Assert.Equal("My_Custom-Code1", createdLink?.Code);
         Assert.Equal($"{LinksApiFactory.PublicBaseUrl}/My_Custom-Code1", createdLink?.ShortUrl);
         Assert.Equal(new Uri($"{LinksApiFactory.PublicBaseUrl}/My_Custom-Code1"), response.Headers.Location);
@@ -144,7 +145,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
 
         Assert.Equal(HttpStatusCode.Created, generatedResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Created, customResponse.StatusCode);
-        var generatedLink = await generatedResponse.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        var generatedLink = await generatedResponse.Content.ReadFromJsonAsync<LinkResponseBody>();
         using var scope = factory.Services.CreateScope();
         var storedCodes = await scope.ServiceProvider.GetRequiredService<LinksDbContext>().Links
             .Where(link => link.Url == repeatedUrl)
@@ -163,7 +164,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
             new { url = "https://example.com/trimmed-code", customCode = "  trimmed-code \t" });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var createdLink = await response.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        var createdLink = await response.Content.ReadFromJsonAsync<LinkResponseBody>();
         Assert.Equal("trimmed-code", createdLink?.Code);
     }
 
@@ -180,8 +181,8 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
             new { url = "https://example.com/blank-code", customCode = blankCustomCode });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var createdLink = await response.Content.ReadFromJsonAsync<CreatedLinkBody>();
-        Assert.Matches(GeneratedCodePattern(), createdLink?.Code);
+        var createdLink = await response.Content.ReadFromJsonAsync<LinkResponseBody>();
+        Assert.Matches(GetGeneratedCodePattern(), createdLink?.Code);
     }
 
     [Fact]
@@ -292,8 +293,6 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         Assert.NotEmpty(fieldErrors.GetProperty("customCode").EnumerateArray());
     }
 
-    private const int MaxUrlLength = 2048;
-
     public static TheoryData<string?> InvalidUrls => new()
     {
         null,
@@ -303,7 +302,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         "/relative/path",
         "ftp://example.com/file.txt",
         "javascript:alert(1)",
-        UrlOfLength(MaxUrlLength + 1),
+        BuildUrlOfLength(Link.MaxUrlLength + 1),
         $"{LinksApiFactory.PublicBaseUrl}/abc12345",
         "http://SHO.RT/other-port-and-case",
         "https://sho.rt./trailing-dot",
@@ -331,7 +330,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
     public async Task LoopbackAliasWhenPublicBaseUrlIsLoopback_Returns400WithErrorOnUrl(string loopbackAliasUrl)
     {
         var client = factory
-            .WithWebHostBuilder(builder => builder.UseSetting("Links:PublicBaseUrl", "http://localhost:5185"))
+            .WithWebHostBuilder(builder => builder.UseSetting("ShortLinks:PublicBaseUrl", "http://localhost:5185"))
             .CreateClient();
 
         var response = await client.PostAsJsonAsync(CreateLinkPath, new { url = loopbackAliasUrl });
@@ -366,7 +365,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
     {
         var client = factory.CreateClient();
 
-        var response = await client.PostAsJsonAsync(CreateLinkPath, new { url = UrlOfLength(MaxUrlLength) });
+        var response = await client.PostAsJsonAsync(CreateLinkPath, new { url = BuildUrlOfLength(Link.MaxUrlLength) });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -379,7 +378,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         var response = await client.PostAsJsonAsync(CreateLinkPath, new { url = "  https://example.com/trimmed \t" });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var createdLink = await response.Content.ReadFromJsonAsync<CreatedLinkBody>();
+        var createdLink = await response.Content.ReadFromJsonAsync<LinkResponseBody>();
         Assert.Equal("https://example.com/trimmed", createdLink?.Url);
     }
 
@@ -399,8 +398,6 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         await AssertProblemDetailsAsync(response, HttpStatusCode.BadRequest);
     }
 
-    private const string UnexpectedExceptionMessage = "secret-internal-failure-detail";
-
     private sealed class ThrowingShortCodeGenerator : IShortCodeGenerator
     {
         public string GenerateCode() => throw new InvalidOperationException(UnexpectedExceptionMessage);
@@ -416,7 +413,7 @@ public sealed partial class CreateLinkTests(LinksApiFactory factory) : IClassFix
         await AssertProblemDetailsAsync(response, HttpStatusCode.InternalServerError);
     }
 
-    private static string UrlOfLength(int urlLength)
+    private static string BuildUrlOfLength(int urlLength)
     {
         const string urlPrefix = "https://example.com/";
         return urlPrefix + new string('a', urlLength - urlPrefix.Length);

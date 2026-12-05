@@ -10,7 +10,7 @@ public sealed class LinkHistoryTests(LinksApiFactory factory) : IClassFixture<Li
 {
     private const string LinksPath = "/api/links";
 
-    private sealed record LinkBody(string Code, string ShortUrl, string Url, DateTime CreatedAt);
+    private sealed record LinkResponseBody(string Code, string ShortUrl, string Url, DateTime CreatedAt);
 
     [Fact]
     public async Task ListLinks_ReturnsCreatedLinksNewestFirst()
@@ -23,7 +23,7 @@ public sealed class LinkHistoryTests(LinksApiFactory factory) : IClassFixture<Li
         var response = await client.GetAsync(LinksPath);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var listedLinks = await response.Content.ReadFromJsonAsync<List<LinkBody>>();
+        var listedLinks = await response.Content.ReadFromJsonAsync<List<LinkResponseBody>>();
         Assert.NotNull(listedLinks);
         string[] createdCodes = [firstLink.Code, secondLink.Code, thirdLink.Code];
         var listedCreatedLinks = listedLinks.Where(link => createdCodes.Contains(link.Code)).ToList();
@@ -71,17 +71,17 @@ public sealed class LinkHistoryTests(LinksApiFactory factory) : IClassFixture<Li
             await dbContext.SaveChangesAsync();
         }
 
-        var listedLinks = await factory.CreateClient().GetFromJsonAsync<List<LinkBody>>(LinksPath);
+        var listedLinks = await factory.CreateClient().GetFromJsonAsync<List<LinkResponseBody>>(LinksPath);
 
         var tiedCodes = listedLinks!.Select(link => link.Code).Where(code => code.StartsWith("tie-")).ToList();
         Assert.Equal(["tie-newer", "tie-older"], tiedCodes);
     }
 
-    private static async Task<LinkBody> CreateLinkAsync(HttpClient client, string longUrl)
+    private static async Task<LinkResponseBody> CreateLinkAsync(HttpClient client, string longUrl)
     {
         var createResponse = await client.PostAsJsonAsync(LinksPath, new { url = longUrl });
         createResponse.EnsureSuccessStatusCode();
-        var createdLink = await createResponse.Content.ReadFromJsonAsync<LinkBody>();
+        var createdLink = await createResponse.Content.ReadFromJsonAsync<LinkResponseBody>();
         return createdLink!;
     }
 }
