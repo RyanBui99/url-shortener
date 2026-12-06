@@ -72,6 +72,7 @@ Out of scope: authentication and multiple users, editing or deleting links, expi
 - **One user, running locally.** No auth, and no personal data is stored.
 - **Read-heavy.** A link is created once and followed many times, so the redirect is the path to keep fast.
 - **Small volume.** Thousands of links. One API instance and one database are enough.
+- **Correct under concurrency.** A code never belongs to two links.
 - **Durable.** Links survive a restart (a SQLite file on disk).
 - **Easy to run.** A reviewer needs only the .NET SDK and Node. No Docker.
 
