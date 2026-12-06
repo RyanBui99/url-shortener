@@ -27,6 +27,7 @@ builder.Services.AddDbContext<LinksDbContext>((serviceProvider, dbContextOptions
     dbContextOptions.UseSqlite(connectionStringBuilder.ToString());
 });
 builder.Services.AddSingleton<IShortCodeGenerator, RandomShortCodeGenerator>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<LinkService>();
 
 var app = builder.Build();
