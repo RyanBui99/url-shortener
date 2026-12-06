@@ -10,7 +10,8 @@ namespace UrlShortener.Api.Services;
 public sealed partial class LinkService(
     LinksDbContext dbContext,
     IShortCodeGenerator shortCodeGenerator,
-    IOptions<ShortLinkOptions> shortLinkOptions)
+    IOptions<ShortLinkOptions> shortLinkOptions,
+    TimeProvider timeProvider)
 {
     // With 36^8 codes, five collisions in a row means something is wrong, not bad luck.
     private const int MaxGeneratedCodeAttempts = 5;
@@ -104,12 +105,12 @@ public sealed partial class LinkService(
         return storedLinks.Select(ToLinkResponse).ToList();
     }
 
-    private static Link BuildLink(string code, string trimmedUrl) => new()
+    private Link BuildLink(string code, string trimmedUrl) => new()
     {
         Id = Guid.CreateVersion7(),
         Code = code,
         Url = trimmedUrl,
-        CreatedAt = DateTime.UtcNow,
+        CreatedAt = timeProvider.GetUtcNow().UtcDateTime,
     };
 
     private static string? FindCustomCodeError(string trimmedCustomCode)
